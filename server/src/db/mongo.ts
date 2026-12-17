@@ -1,3 +1,4 @@
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import mongoose from 'mongoose';
@@ -27,10 +28,22 @@ export async function connectMongoDatabase(options: {
   inMemory?: boolean;
 }): Promise<MongoConnectionHandle> {
   if (options.mongodbUri && options.mongodbUri.trim().length > 0) {
-    await mongoose.connect(options.mongodbUri.trim());
+    const uri = options.mongodbUri.trim();
+    try {
+      await mongoose.connect(uri);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (uri.startsWith('mongodb+srv://') && (msg.includes('querySrv') || msg.includes('ECONNREFUSED'))) {
+        // Fallback to public DNS resolvers when local Windows/ISP DNS refuses SRV lookups
+        dns.setServers(['8.8.8.8', '1.1.1.1']);
+        await mongoose.connect(uri);
+      } else {
+        throw err;
+      }
+    }
     console.log('[DB] Connected to configured MongoDB URI');
     return {
-      uri: options.mongodbUri.trim(),
+      uri,
       stop: async () => {
         await mongoose.disconnect();
       }
