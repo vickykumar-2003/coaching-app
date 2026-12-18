@@ -13,6 +13,7 @@ import { formatInr } from '../shared/constants';
 import { apiRequest } from '../lib/api';
 import { CollectPaymentModal } from '../components/CollectPaymentModal';
 import { ReceiptModal } from '../components/ReceiptModal';
+import { StackedProgressBar } from '../components/Charts';
 
 interface StudentDetailResponse {
   student: {
@@ -226,23 +227,46 @@ export function StudentDetailPage() {
       )}
 
       {/* Ledger Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-xs text-slate-500">Total Fee Plan</div>
-          <div className="text-lg font-bold text-slate-900 mt-1">{formatInr(ledger.summary.totalFees)}</div>
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-3 rounded-xl bg-slate-50">
+            <div className="text-xs text-slate-500">Total Fee Plan</div>
+            <div className="text-lg font-bold text-slate-900 mt-1">{formatInr(ledger.summary.totalFees)}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-emerald-50/70">
+            <div className="text-xs text-emerald-700">Total Paid</div>
+            <div className="text-lg font-bold text-emerald-700 mt-1">{formatInr(ledger.summary.totalPaid)}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-amber-50/70">
+            <div className="text-xs text-amber-800">Pending Balance</div>
+            <div className="text-lg font-bold text-amber-700 mt-1">{formatInr(ledger.summary.totalPending)}</div>
+          </div>
+          <div className="p-3 rounded-xl bg-rose-50/70">
+            <div className="text-xs text-rose-700">Overdue Now</div>
+            <div className="text-lg font-bold text-rose-600 mt-1">{formatInr(ledger.summary.totalOverdue)}</div>
+          </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-xs text-slate-500">Total Paid</div>
-          <div className="text-lg font-bold text-emerald-700 mt-1">{formatInr(ledger.summary.totalPaid)}</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-xs text-slate-500">Pending Balance</div>
-          <div className="text-lg font-bold text-amber-700 mt-1">{formatInr(ledger.summary.totalPending)}</div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <div className="text-xs text-slate-500">Overdue Now</div>
-          <div className="text-lg font-bold text-red-600 mt-1">{formatInr(ledger.summary.totalOverdue)}</div>
-        </div>
+        {ledger.summary.totalFees > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex justify-between text-xs font-semibold text-slate-600">
+              <span>Fee Payment Progress</span>
+              <span>
+                {Math.round((ledger.summary.totalPaid / ledger.summary.totalFees) * 100)}% Paid
+              </span>
+            </div>
+            <StackedProgressBar
+              segments={[
+                { label: 'Paid', value: ledger.summary.totalPaid, color: '#10b981' },
+                { label: 'Overdue', value: ledger.summary.totalOverdue, color: '#ef4444' },
+                {
+                  label: 'Upcoming',
+                  value: Math.max(0, ledger.summary.totalPending - ledger.summary.totalOverdue),
+                  color: '#f59e0b'
+                }
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {/* Action Bar */}

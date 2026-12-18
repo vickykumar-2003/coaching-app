@@ -3,6 +3,7 @@ import { ExternalLink, MessageCircle, Play, RefreshCw } from 'lucide-react';
 import { buildWaMeUrl } from '../shared/constants';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { StackedProgressBar } from '../components/Charts';
 
 interface WhatsappStats {
   totalThisMonth: number;
@@ -39,6 +40,7 @@ export function WhatsappPage() {
   const [stats, setStats] = useState<WhatsappStats | null>(null);
   const [templates, setTemplates] = useState<WhatsappTemplate[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'delivered' | 'queued' | 'failed'>('all');
   const [loading, setLoading] = useState(true);
   const [runningCron, setRunningCron] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
@@ -120,35 +122,74 @@ export function WhatsappPage() {
       )}
 
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Sent / Delivered (Month)</div>
-            <div className="text-xl font-bold text-emerald-700 mt-1">{stats.sentCount}</div>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Monthly Spend</div>
-            <div className="text-xl font-bold text-slate-900 mt-1">
-              Rs {stats.totalSpendInr.toFixed(2)}
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs text-slate-500">Sent / Delivered (Month)</div>
+              <div className="text-xl font-bold text-emerald-700 mt-1">{stats.sentCount}</div>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs text-slate-500">Monthly Spend</div>
+              <div className="text-xl font-bold text-slate-900 mt-1">
+                Rs {stats.totalSpendInr.toFixed(2)}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs text-slate-500">Queued / Cancelled</div>
+              <div className="text-xl font-bold text-amber-700 mt-1">
+                {stats.queuedCount} / {stats.cancelledCount}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+              <div className="text-xs text-slate-500">Daily Rate Limit</div>
+              <div className="text-xl font-bold text-slate-900 mt-1">{stats.dailyLimit}/day</div>
             </div>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Queued / Cancelled</div>
-            <div className="text-xl font-bold text-amber-700 mt-1">
-              {stats.queuedCount} / {stats.cancelledCount}
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
+            <div className="flex justify-between text-xs font-semibold text-slate-600">
+              <span>Monthly Delivery Breakdown</span>
+              <span>{stats.totalThisMonth} total attempts</span>
             </div>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-4">
-            <div className="text-xs text-slate-500">Daily Rate Limit</div>
-            <div className="text-xl font-bold text-slate-900 mt-1">{stats.dailyLimit}/day</div>
+            <StackedProgressBar
+              segments={[
+                { label: 'Sent/Delivered', value: stats.sentCount, color: '#10b981' },
+                { label: 'Queued', value: stats.queuedCount, color: '#f59e0b' },
+                { label: 'Failed', value: stats.failedCount, color: '#ef4444' },
+                { label: 'Cancelled', value: stats.cancelledCount, color: '#94a3b8' }
+              ]}
+            />
           </div>
         </div>
       )}
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 font-bold text-sm text-slate-900 flex items-center gap-2">
-            <MessageCircle className="h-4 w-4 text-emerald-600" />
-            Delivery Log & Cost Audit
+          <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
+              <MessageCircle className="h-4 w-4 text-emerald-600" />
+              Delivery Log & Cost Audit
+            </div>
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl self-start">
+              {(
+                [
+                  ['all', 'All'],
+                  ['delivered', 'Delivered/Read'],
+                  ['queued', 'Queued'],
+                  ['failed', 'Failed']
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  onClick={() => setStatusFilter(k)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                    statusFilter === k ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
           {loading ? (
             <div className="p-8 text-center text-xs text-slate-500">Loading messages...</div>
@@ -156,7 +197,18 @@ export function WhatsappPage() {
             <div className="p-8 text-center text-xs text-slate-500">No messages sent yet.</div>
           ) : (
             <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-              {messages.map((m) => (
+              {messages
+                .filter((m) => {
+                  if (statusFilter === 'delivered') {
+                    return ['sent', 'delivered', 'read'].includes(m.status);
+                  }
+                  if (statusFilter === 'queued') return m.status === 'queued';
+                  if (statusFilter === 'failed') {
+                    return m.status === 'failed' || m.status === 'cancelled';
+                  }
+                  return true;
+                })
+                .map((m) => (
                 <div key={m.id} className="p-4 text-xs space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="font-semibold text-slate-900">
