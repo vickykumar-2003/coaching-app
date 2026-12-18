@@ -29,15 +29,19 @@ export async function connectMongoDatabase(options: {
 }): Promise<MongoConnectionHandle> {
   if (options.mongodbUri && options.mongodbUri.trim().length > 0) {
     const uri = options.mongodbUri.trim();
+    const connectOpts = { serverSelectionTimeoutMS: 10000 };
     try {
-      await mongoose.connect(uri);
+      await mongoose.connect(uri, connectOpts);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (uri.startsWith('mongodb+srv://') && (msg.includes('querySrv') || msg.includes('ECONNREFUSED'))) {
         // Fallback to public DNS resolvers when local Windows/ISP DNS refuses SRV lookups
         dns.setServers(['8.8.8.8', '1.1.1.1']);
-        await mongoose.connect(uri);
+        await mongoose.connect(uri, connectOpts);
       } else {
+        console.error(
+          '\n[DB] MongoDB Atlas connection rejected! Please check Network Access in Atlas and whitelist 0.0.0.0/0 (Allow Access from Anywhere).\n'
+        );
         throw err;
       }
     }
