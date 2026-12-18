@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { WHATSAPP_TEMPLATES } from '../shared/constants.js';
+import { WHATSAPP_TEMPLATES, buildWaMeUrl } from '../shared/constants.js';
+import { env } from '../config/env.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import {
@@ -169,7 +170,12 @@ export function createWhatsappRouter(queue: JobQueueManager): Router {
 
       res.status(201).json({
         success: true,
-        data: prepared.message
+        data: {
+          ...prepared.message,
+          recipientPhone: student.parentPhone,
+          waMeUrl: buildWaMeUrl(student.parentPhone, prepared.message.body),
+          mode: env.whatsappMode
+        }
       });
     } catch (err) {
       next(err);

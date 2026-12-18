@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MessageCircle, Play, RefreshCw } from 'lucide-react';
+import { ExternalLink, MessageCircle, Play, RefreshCw } from 'lucide-react';
+import { buildWaMeUrl } from '../shared/constants';
 import { apiRequest } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -181,8 +182,19 @@ export function WhatsappPage() {
                   </div>
                   <div className="text-slate-600 bg-slate-50 p-2 rounded-lg">{m.body}</div>
                   {m.failureReason && <div className="text-red-600 font-medium">{m.failureReason}</div>}
-                  <div className="text-[10px] text-slate-400">
-                    To: +91 {m.recipientPhone} • {new Date(m.createdAt).toLocaleString('en-IN')}
+                  <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2">
+                    <span>
+                      To: +91 {m.recipientPhone} • {new Date(m.createdAt).toLocaleString('en-IN')}
+                    </span>
+                    <a
+                      href={buildWaMeUrl(m.recipientPhone, m.body)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-700 font-semibold hover:underline inline-flex items-center gap-1"
+                    >
+                      Open in WhatsApp
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
                 </div>
               ))}

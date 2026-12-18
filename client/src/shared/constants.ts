@@ -202,3 +202,9 @@ export function formatInr(amount: number): string {
     maximumFractionDigits: 0
   }).format(amount);
 }
+
+export function buildWaMeUrl(phone: string, text: string): string {
+  const normalized = normalizeIndianPhone(phone);
+  const fullNumber = normalized.length === 10 ? `91${normalized}` : phone.replace(/\D/g, '');
+  return `https://wa.me/${fullNumber}?text=${encodeURIComponent(text)}`;
+}

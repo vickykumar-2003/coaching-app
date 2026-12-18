@@ -84,7 +84,11 @@ export function DashboardPage() {
   const [ownerData, setOwnerData] = useState<OwnerDashboardData | null>(null);
   const [teacherData, setTeacherData] = useState<TeacherDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [banner, setBanner] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    waMeUrl?: string;
+  } | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [collectTarget, setCollectTarget] = useState<{
     id: string;
@@ -123,11 +127,21 @@ export function DashboardPage() {
     setSendingId(studentId);
     setBanner(null);
     try {
-      await apiRequest('/api/v1/whatsapp/send-reminder', {
-        method: 'POST',
-        body: JSON.stringify({ studentId })
+      const res = await apiRequest<{ waMeUrl?: string; mode?: string }>(
+        '/api/v1/whatsapp/send-reminder',
+        {
+          method: 'POST',
+          body: JSON.stringify({ studentId })
+        }
+      );
+      if (res.waMeUrl && res.mode !== 'meta_cloud') {
+        window.open(res.waMeUrl, '_blank', 'noopener,noreferrer');
+      }
+      setBanner({
+        type: 'success',
+        text: `WhatsApp fee reminder ready for ${name}!`,
+        waMeUrl: res.waMeUrl
       });
-      setBanner({ type: 'success', text: `WhatsApp fee reminder queued for ${name}!` });
     } catch (err) {
       setBanner({
         type: 'error',
@@ -246,13 +260,23 @@ export function DashboardPage() {
 
       {banner && (
         <div
-          className={`rounded-xl p-3 text-xs font-medium border ${
+          className={`rounded-xl p-3 text-xs font-medium border flex items-center justify-between gap-2 flex-wrap ${
             banner.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
               : 'bg-red-50 text-red-700 border-red-200'
           }`}
         >
-          {banner.text}
+          <span>{banner.text}</span>
+          {banner.waMeUrl && (
+            <a
+              href={banner.waMeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+            >
+              Open in WhatsApp (Free) →
+            </a>
+          )}
         </div>
       )}
 

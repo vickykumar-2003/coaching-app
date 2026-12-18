@@ -33,6 +33,7 @@ interface ReceiptPayload {
   }>;
   remainingBalance: number;
   whatsappShareText: string;
+  waMeUrl?: string;
 }
 
 export function ReceiptModal({
@@ -45,6 +46,7 @@ export function ReceiptModal({
   const [receipt, setReceipt] = useState<ReceiptPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [waMeLink, setWaMeLink] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -61,8 +63,17 @@ export function ReceiptModal({
     setErrorMsg(null);
     setStatusMsg(null);
     try {
-      await apiRequest(`/api/v1/fees/payments/${paymentId}/send-receipt`, { method: 'POST' });
-      setStatusMsg('WhatsApp receipt queued for delivery!');
+      const res = await apiRequest<{ waMeUrl?: string; mode?: string }>(
+        `/api/v1/fees/payments/${paymentId}/send-receipt`,
+        { method: 'POST' }
+      );
+      if (res.waMeUrl) {
+        setWaMeLink(res.waMeUrl);
+        if (res.mode !== 'meta_cloud') {
+          window.open(res.waMeUrl, '_blank', 'noopener,noreferrer');
+        }
+      }
+      setStatusMsg('WhatsApp receipt ready!');
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : 'Failed to send WhatsApp receipt');
     } finally {
@@ -177,8 +188,18 @@ export function ReceiptModal({
               </div>
 
               {statusMsg && (
-                <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg p-2.5">
-                  {statusMsg}
+                <div className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                  <span>{statusMsg}</span>
+                  {(waMeLink || receipt.waMeUrl) && (
+                    <a
+                      href={waMeLink || receipt.waMeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold underline"
+                    >
+                      Open WhatsApp →
+                    </a>
+                  )}
                 </div>
               )}
               {errorMsg && (

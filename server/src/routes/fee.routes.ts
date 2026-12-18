@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { formatInr, type FeeFrequency, type PaymentMethod } from '../shared/constants.js';
+import { buildWaMeUrl, formatInr, type FeeFrequency, type PaymentMethod } from '../shared/constants.js';
+import { env } from '../config/env.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import {
@@ -241,41 +242,43 @@ export function createFeeRouter(queue: JobQueueManager): Router {
       ? (studentJson.batchIds as Array<{ name: string }>).map((b) => b.name)
       : [];
 
-    return {
-      receiptNo: payment.receiptNo,
-      paidAt: payment.paidAt,
-      amount: payment.amount,
-      method: payment.method,
-      reference: payment.reference,
-      institute: {
-        name: institute.name,
-        address: institute.address,
-        city: institute.city,
-        phone: institute.phone
-      },
-      student: {
-        id: student.id,
-        studentCode: student.studentCode,
-        name: student.name,
-        parentName: student.parentName,
-        parentPhone: student.parentPhone,
-        classGrade: student.classGrade,
-        whatsappOptIn: student.whatsappOptIn,
-        batches
-      },
-      collectorName: collectorPop?.name ?? null,
-      allocations: payment.allocations.map((a) => {
-        const d = dueMap.get(String(a.feeDueId));
-        return {
-          installmentNo: d?.installmentNo ?? 1,
-          dueDate: d?.dueDate ?? payment.paidAt,
-          allocatedAmount: a.amount
-        };
-      }),
-      remainingBalance,
-      formattedAmount: formatInr(payment.amount),
-      whatsappShareText: `Fee Receipt ${payment.receiptNo}: Received ${formatInr(payment.amount)} for ${student.name} (${student.studentCode}). Remaining balance: ${formatInr(remainingBalance)}. — ${institute.name}`
-    };
+      const shareText = `Fee Receipt ${payment.receiptNo}: Received ${formatInr(payment.amount)} for ${student.name} (${student.studentCode}). Remaining balance: ${formatInr(remainingBalance)}. — ${institute.name}`;
+      return {
+        receiptNo: payment.receiptNo,
+        paidAt: payment.paidAt,
+        amount: payment.amount,
+        method: payment.method,
+        reference: payment.reference,
+        institute: {
+          name: institute.name,
+          address: institute.address,
+          city: institute.city,
+          phone: institute.phone
+        },
+        student: {
+          id: student.id,
+          studentCode: student.studentCode,
+          name: student.name,
+          parentName: student.parentName,
+          parentPhone: student.parentPhone,
+          classGrade: student.classGrade,
+          whatsappOptIn: student.whatsappOptIn,
+          batches
+        },
+        collectorName: collectorPop?.name ?? null,
+        allocations: payment.allocations.map((a) => {
+          const d = dueMap.get(String(a.feeDueId));
+          return {
+            installmentNo: d?.installmentNo ?? 1,
+            dueDate: d?.dueDate ?? payment.paidAt,
+            allocatedAmount: a.amount
+          };
+        }),
+        remainingBalance,
+        formattedAmount: formatInr(payment.amount),
+        whatsappShareText: shareText,
+        waMeUrl: buildWaMeUrl(student.parentPhone, shareText)
+      };
   }
 
   router.get('/payments/:paymentId/receipt', async (req, res, next) => {
@@ -322,7 +325,14 @@ export function createFeeRouter(queue: JobQueueManager): Router {
       }
 
       await queue.enqueue('send_whatsapp', { messageId: prepared.message.id });
-      res.json({ success: true, data: prepared.message });
+      res.json({
+        success: true,
+        data: {
+          ...prepared.message,
+          waMeUrl: buildWaMeUrl(payload.student.parentPhone, prepared.message.body),
+          mode: env.whatsappMode
+        }
+      });
     } catch (err) {
       next(err);
     }

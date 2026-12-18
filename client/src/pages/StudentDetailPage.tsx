@@ -81,7 +81,11 @@ export function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<StudentDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [banner, setBanner] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    waMeUrl?: string;
+  } | null>(null);
   const [collectDueId, setCollectDueId] = useState<string | null | undefined>(undefined);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -126,11 +130,21 @@ export function StudentDetailPage() {
     if (!data) return;
     setBanner(null);
     try {
-      await apiRequest('/api/v1/whatsapp/send-reminder', {
-        method: 'POST',
-        body: JSON.stringify({ studentId: data.student.id })
+      const res = await apiRequest<{ waMeUrl?: string; mode?: string }>(
+        '/api/v1/whatsapp/send-reminder',
+        {
+          method: 'POST',
+          body: JSON.stringify({ studentId: data.student.id })
+        }
+      );
+      if (res.waMeUrl && res.mode !== 'meta_cloud') {
+        window.open(res.waMeUrl, '_blank', 'noopener,noreferrer');
+      }
+      setBanner({
+        type: 'success',
+        text: 'Fee reminder ready for WhatsApp!',
+        waMeUrl: res.waMeUrl
       });
-      setBanner({ type: 'success', text: 'Fee reminder queued on WhatsApp!' });
       void load();
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : 'Reminder blocked' });
@@ -191,13 +205,23 @@ export function StudentDetailPage() {
 
       {banner && (
         <div
-          className={`rounded-xl p-3 text-xs font-medium border ${
+          className={`rounded-xl p-3 text-xs font-medium border flex items-center justify-between gap-2 flex-wrap ${
             banner.type === 'success'
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
               : 'bg-red-50 text-red-700 border-red-200'
           }`}
         >
-          {banner.text}
+          <span>{banner.text}</span>
+          {banner.waMeUrl && (
+            <a
+              href={banner.waMeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+            >
+              Open in WhatsApp (Free) →
+            </a>
+          )}
         </div>
       )}
 
