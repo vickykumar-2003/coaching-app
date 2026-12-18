@@ -1,5 +1,11 @@
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const ACCESS_TOKEN_KEY = 'coaching_access_token';
 const REFRESH_TOKEN_KEY = 'coaching_refresh_token';
+
+function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
 
 export class ApiClientError extends Error {
   constructor(
@@ -33,7 +39,7 @@ async function tryRefreshToken(): Promise<string | null> {
   const { refreshToken } = getStoredTokens();
   if (!refreshToken) return null;
 
-  const res = await fetch('/api/v1/auth/refresh', {
+  const res = await fetch(apiUrl('/api/v1/auth/refresh'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken })
@@ -66,13 +72,13 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  let res = await fetch(path, { ...options, headers });
+  let res = await fetch(apiUrl(path), { ...options, headers });
 
   if (res.status === 401 && accessToken && !path.includes('/auth/')) {
     const newAccess = await tryRefreshToken();
     if (newAccess) {
       headers.set('Authorization', `Bearer ${newAccess}`);
-      res = await fetch(path, { ...options, headers });
+      res = await fetch(apiUrl(path), { ...options, headers });
     }
   }
 
@@ -96,7 +102,7 @@ export async function apiRequest<T>(
 
 export async function downloadAuthorizedFile(path: string, filename: string): Promise<void> {
   const { accessToken } = getStoredTokens();
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
   });
   if (!res.ok) {

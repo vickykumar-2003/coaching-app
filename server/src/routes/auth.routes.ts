@@ -11,6 +11,7 @@ import {
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { authenticate, signTokens, type JwtTokenPayload } from '../middleware/auth.js';
+import { createRateLimiter } from '../middleware/rateLimit.js';
 import { InstituteModel, OtpCodeModel, UserModel, isValidObjectId } from '../models/index.js';
 import { isInstituteWriteAllowed } from '../services/whatsapp.service.js';
 import { recordAuditLog } from '../services/audit.service.js';
@@ -43,10 +44,61 @@ function slugify(name: string): string {
   return `${base || 'institute'}-${rand}`;
 }
 
+async function sendSmsOtp(phone: string, code: string): Promise<void> {
+  if (env.otpProvider === 'fast2sms' && env.otpApiKey) {
+    const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        authorization: env.otpApiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        route: 'otp',
+        variables_values: code,
+        numbers: phone
+      })
+    });
+    if (!res.ok) {
+      throw new AppError(502, 'OTP_DISPATCH_FAILED', 'Failed to send OTP via Fast2SMS');
+    }
+    return;
+  }
+
+  if (env.otpProvider === 'msg91' && env.otpApiKey) {
+    const url = new URL('https://control.msg91.com/api/v5/otp');
+    url.searchParams.set('mobile', `91${phone}`);
+    url.searchParams.set('otp', code);
+    if (env.otpTemplateId) url.searchParams.set('template_id', env.otpTemplateId);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { authkey: env.otpApiKey }
+    });
+    if (!res.ok) {
+      throw new AppError(502, 'OTP_DISPATCH_FAILED', 'Failed to send OTP via MSG91');
+    }
+  }
+}
+
 export function createAuthRouter(): Router {
   const router = Router();
+  const isTestEnv = Boolean(process.env.VITEST || env.nodeEnv === 'test');
+  const otpLimiter = isTestEnv
+    ? (_req: unknown, _res: unknown, next: () => void) => next()
+    : createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        max: 6,
+        keyFn: (req) => `${req.ip}:${String((req.body as { phone?: string })?.phone || '')}`,
+        message: 'Too many OTP requests for this phone number. Please wait 15 minutes.'
+      });
+  const authLimiter = isTestEnv
+    ? (_req: unknown, _res: unknown, next: () => void) => next()
+    : createRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        max: 25,
+        message: 'Too many authentication attempts. Please try again later.'
+      });
 
-  router.post('/signup', async (req, res, next) => {
+  router.post('/signup', authLimiter, async (req, res, next) => {
     try {
       const input = signupSchema.parse(req.body);
       const phone = normalizeIndianPhone(input.phone);
@@ -116,7 +168,7 @@ export function createAuthRouter(): Router {
     }
   });
 
-  router.post('/request-otp', async (req, res, next) => {
+  router.post('/request-otp', otpLimiter, async (req, res, next) => {
     try {
       const input = requestOtpSchema.parse(req.body);
       const phone = normalizeIndianPhone(input.phone);
@@ -141,15 +193,16 @@ export function createAuthRouter(): Router {
         expiresAt: new Date(Date.now() + 10 * 60 * 1000)
       });
 
-      if (env.otpProvider !== 'dev' && env.otpApiKey) {
-        console.log(`[OTP:${env.otpProvider}] Dispatched OTP to +91${phone}`);
-      }
+      await sendSmsOtp(phone, code);
+
+      const exposeDevOtp =
+        env.otpProvider === 'dev' && (env.nodeEnv !== 'production' || env.allowDevOtpInProd);
 
       res.json({
         success: true,
         data: {
           message: `OTP sent to +91 ${phone}`,
-          ...(env.otpProvider === 'dev' ? { devOtp: code } : {})
+          ...(exposeDevOtp ? { devOtp: code } : {})
         }
       });
     } catch (err) {
@@ -157,7 +210,7 @@ export function createAuthRouter(): Router {
     }
   });
 
-  router.post('/verify-otp', async (req, res, next) => {
+  router.post('/verify-otp', authLimiter, async (req, res, next) => {
     try {
       const input = verifyOtpSchema.parse(req.body);
       const phone = normalizeIndianPhone(input.phone);
